@@ -3,7 +3,7 @@ extends RefCounted
 
 static func scatter(graph: Graph, realizer: GraphRealizer, params: Dictionary, shopping_lists: Dictionary) -> void:
 	var grid = realizer.grid
-	var all_scatter_sets = ConfigManager.load_scatter_sets()
+	var all_scatter_sets = params["scatter_sets"] if params.has("scatter_sets") else ConfigManager.load_scatter_sets()
 	if all_scatter_sets.is_empty() or shopping_lists.is_empty(): return
 	
 	var master_seed = SeedUtils.hash_seed(str(params.get("realizer_seed", "default")) + "_scatter")
@@ -36,6 +36,7 @@ static func scatter(graph: Graph, realizer: GraphRealizer, params: Dictionary, s
 	# -------------------------------------------------------------------------
 	
 	var node_ids = graph.nodes.keys().duplicate()
+	node_ids.sort()
 	var node_rng = RandomNumberGenerator.new()
 	node_rng.seed = master_seed
 	var shuffled_nodes = []
@@ -139,8 +140,12 @@ static func scatter(graph: Graph, realizer: GraphRealizer, params: Dictionary, s
 				
 			if available_placements.is_empty(): continue
 			
-			# Shuffle so we pick a random valid anchor!
-			available_placements.shuffle()
+			# Shuffle deterministically using the local seeded RNG so we pick a random valid anchor!
+			for i in range(available_placements.size() - 1, 0, -1):
+				var j = rng.randi_range(0, i)
+				var tmp = available_placements[i]
+				available_placements[i] = available_placements[j]
+				available_placements[j] = tmp
 			var actually_spawned = false
 
 			# Actually attempt to spawn ONE instance (or clump) of this item

@@ -28,6 +28,7 @@ var wfc_modules: Dictionary = {}
 var tile_wfc_patterns: Dictionary = {}
 var custom_structures: Dictionary = {} 
 var scatter_sets: Dictionary = {}
+var biome_interactions: Dictionary = {}
 var active_triggers: Dictionary = {}
 var procedural_flags: Dictionary = {}
 var palette_params: Dictionary = {}
@@ -40,6 +41,7 @@ func setup() -> void:
 	global_params = ConfigManager.load_global_params()
 	custom_structures = ConfigManager.load_structures() 
 	scatter_sets = ConfigManager.load_scatter_sets()
+	biome_interactions = ConfigManager.load_biome_interactions()
 	biome_params = ConfigManager.load_biome_overrides()
 	custom_rooms = ConfigManager.load_custom_rooms()
 	wfc_modules = ConfigManager.load_wfc_modules()
@@ -65,6 +67,12 @@ func setup() -> void:
 	
 	_scatter_popup = ScatterDesignerPopup.new(); add_child(_scatter_popup)
 	_scatter_popup.confirmed.connect(_on_scatter_designer_saved)
+	
+	_interaction_popup = BiomeInteractionPopup.new(); add_child(_interaction_popup)
+	_interaction_popup.confirmed.connect(func():
+		biome_interactions = _interaction_popup.interactions.duplicate(true)
+		ConfigManager.save_biome_interactions(biome_interactions)
+	)
 	
 	_biome_designer = BiomeDesignerPopup.new(); add_child(_biome_designer)
 	_biome_designer.global_settings_changed.connect(func(p): global_params = p; ConfigManager.save_global_params(p))
@@ -133,6 +141,8 @@ func _on_scatter_designer_saved() -> void:
 func get_execution_params() -> Dictionary:
 	var p = global_params.duplicate(true)
 	p["custom_rooms"] = custom_rooms
+	p["custom_structures"] = custom_structures
+	p["biome_interactions"] = biome_interactions
 	p["wfc_modules"] = wfc_modules
 	p["tile_wfc_patterns"] = tile_wfc_patterns
 	p["scatter_sets"] = scatter_sets

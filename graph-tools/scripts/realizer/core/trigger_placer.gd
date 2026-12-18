@@ -123,13 +123,13 @@ static func place(graph: Graph, realizer: GraphRealizer, params: Dictionary) -> 
 				
 			if filtered_regions.size() > 0:
 				candidate_regions = filtered_regions
-			elif candidate_regions.size() > 0:
+			elif candidate_regions.size() > 0 and not realizer.is_headless:
 				print("[TriggerPlacer] Warning: Macro filters eliminated all %d options for '%s'. (Rejected by -> Biome: %d, Topology: %d, Depth: %d). Falling back to broader search area!" % [
 					candidate_regions.size(), t_data.get("name", t_id), 
 					reject_stats["biome"], reject_stats["topo"], reject_stats["depth"]
 				])
 
-		if candidate_regions.is_empty(): 
+		if candidate_regions.is_empty() and not realizer.is_headless:
 			print("[TriggerPlacer] Error: Trigger '%s' has zero valid physical regions to spawn in!" % t_data.get("name", t_id))
 			continue
 		
@@ -177,7 +177,8 @@ static func place(graph: Graph, realizer: GraphRealizer, params: Dictionary) -> 
 						
 		var target_pool = valid_cells
 		if target_pool.size() == 0 and fallback_cells.size() > 0:
-			print("[TriggerPlacer] Warning: Room too cluttered to satisfy Wall/Clearance rules for '%s'. Placing randomly." % t_data.get("name", t_id))
+			if not realizer.is_headless:
+				print("[TriggerPlacer] Warning: Room too cluttered to satisfy Wall/Clearance rules for '%s'. Placing randomly." % t_data.get("name", t_id))
 			target_pool = fallback_cells
 		
 		if target_pool.size() > 0:

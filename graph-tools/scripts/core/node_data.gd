@@ -59,3 +59,12 @@ func serialize() -> Dictionary:
 		"shape": shape,
 		"custom_data": custom_data
 	}
+
+
+# Creates an isolated copy of this node for thread-safe batch rasterization
+func clone() -> NodeData:
+	var copy = NodeData.new(position)
+	copy.type = type
+	copy.shape = shape
+	copy.custom_data = custom_data.duplicate(true)
+	return copy

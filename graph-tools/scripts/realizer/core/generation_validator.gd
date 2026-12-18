@@ -260,10 +260,8 @@ func step(batch_size: int = 1, constant_speed: bool = false) -> Dictionary:
 				# --- THE IGNORANCE / EXHAUSTION PROTOCOL ---
 				# If we are ignoring triggers for a background test, OR it's fully exhausted, just walk over it!
 				if ignore_triggers or (max_uses != -1 and uses >= max_uses):
-					visited[n] = true
-					queue.append(n)
 					triggers_in_world.erase(n)
-					continue 
+					continue
 					
 				# --- ACTIVE TRIGGER ---
 				if delay_doors and not pending_triggers.has(n):

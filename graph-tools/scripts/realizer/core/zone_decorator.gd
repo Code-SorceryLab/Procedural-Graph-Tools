@@ -3,7 +3,8 @@ extends RefCounted
 
 static func decorate(realizer: GraphRealizer, params: Dictionary) -> void:
 	var grid = realizer.grid
-	var interactions = ConfigManager.load_biome_interactions()
+	var interactions = params["biome_interactions"] if params.has("biome_interactions") else ConfigManager.load_biome_interactions()
+	var default_rule = interactions.get("global_default", { "path_style": 0, "seam_style": 1 })
 	
 	if not interactions.has("global_default"):
 		interactions["global_default"] = { "path_style": 0, "seam_style": 1 }
@@ -63,7 +64,7 @@ static func decorate(realizer: GraphRealizer, params: Dictionary) -> void:
 				var arr = [biome1, biome2]
 				arr.sort()
 				var pair_key = arr[0] + "|" + arr[1]
-				var rule = interactions.get(pair_key, interactions["global_default"])
+				var rule = interactions.get(pair_key, default_rule)
 				
 				var is_path_p2 = realizer.critical_path_cells.has(p2)
 				

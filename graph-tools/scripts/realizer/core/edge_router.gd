@@ -232,7 +232,10 @@ static func route(graph: Graph, realizer: GraphRealizer, default_floor_id: int, 
 		else:
 			path = astar.get_id_path(start_pos, end_pos)
 			
-		if path.is_empty(): continue
+		if path.is_empty():
+			var failed = realizer.get_meta("metric_failed_routes") if realizer.has_meta("metric_failed_routes") else 0
+			realizer.set_meta("metric_failed_routes", failed + 1)
+			continue
 		
 		# --- COLOR RESOLUTION (Blend Source and Target Colors) ---
 		var floor_id_u = default_floor_id

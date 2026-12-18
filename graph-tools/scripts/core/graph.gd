@@ -521,3 +521,18 @@ func clear() -> void:
 	if _spatial_grid != null:
 		_spatial_grid.clear()
 	_spatial_grid_dirty = true
+
+
+# Creates an isolated copy of the graph (nodes, edges, adjacency cache) for thread-safe batch runs
+func clone() -> Graph:
+	var copy = Graph.new()
+	copy._next_display_id = _next_display_id
+	copy._node_radius = _node_radius
+	
+	for id in nodes:
+		copy.nodes[id] = nodes[id].clone()
+		
+	copy.edge_store = edge_store.duplicate(true)
+	copy._adjacency_map = _adjacency_map.duplicate(true)
+	copy.zones = zones.duplicate()
+	return copy

@@ -30,6 +30,8 @@ var core_path_cells: Dictionary = {} # Protects the absolute center of the hallw
 var floor_to_semantic: Dictionary = {} # Maps a Tile ID back to its Biome Key
 var distance_field: Dictionary = {} # Stores Vector2i -> Int
 
+var is_headless: bool = false
+
 func realize(graph: Graph, params: Dictionary, shopping_lists: Dictionary, progress_callback: Callable = Callable(), old_realizer: GraphRealizer = null) -> GridData:
 	var start_time = Time.get_ticks_msec() 
 	
@@ -106,20 +108,24 @@ func realize(graph: Graph, params: Dictionary, shopping_lists: Dictionary, progr
 	
 	# ==========================================================================
 	# Pass by reference using an Array so the lambda can mutate the outer state!
+	is_headless = params.get("headless_mode", false)
+	var enable_wfc = params.get("enable_wfc", true)
+	
 	var _time_tracker = [Time.get_ticks_msec()]
 	var step_timings = [] # Tracks every step's duration
 	
 	var emit = func(step_name: String):
-		if progress_callback.is_valid():
+		# Record timing unconditionally so headless reports still capture slowest steps
+		var now = Time.get_ticks_msec()
+		var duration = now - _time_tracker[0]
+		_time_tracker[0] = now 
+		step_timings.append({"name": step_name, "duration": duration})
+		
+		# Skip heavy snapshot copies and the 150ms UI pacing delay in headless mode
+		if not is_headless and progress_callback.is_valid():
 			var cells_copy = grid.cells.duplicate()
 			var entities_copy = grid.entities.duplicate(true)
 			var atlas_copy = grid.cell_atlas_overrides.duplicate(true)
-			
-			var now = Time.get_ticks_msec()
-			var duration = now - _time_tracker[0]
-			_time_tracker[0] = now 
-			
-			step_timings.append({"name": step_name, "duration": duration})
 			
 			# Add duration to the parameters
 			progress_callback.call_deferred(step_name, cells_copy, entities_copy, atlas_copy, grid.width, grid.height, duration)
@@ -135,7 +141,7 @@ func realize(graph: Graph, params: Dictionary, shopping_lists: Dictionary, progr
 	var do_prog = not is_regen or params.get("regen_layer_progression", true)
 	var do_struct = not is_regen or params.get("regen_layer_structures", true)
 	var do_ents = not is_regen or params.get("regen_layer_entities", true)
-	var do_tex = not is_regen or params.get("regen_layer_textures", true)
+	var do_tex = enable_wfc and (not is_regen or params.get("regen_layer_textures", true))
 	
 	if do_geo:
 		RoomAllocator.allocate(graph, self, floor_id, params, emit)
@@ -156,10 +162,12 @@ func realize(graph: Graph, params: Dictionary, shopping_lists: Dictionary, progr
 		emit.call("Placing Structures")
 		
 	if do_prog:
-		print("[GraphRealizer] Progression pass triggered. is_regen = ", is_regen)
+		if not is_headless:
+			print("[GraphRealizer] Progression pass triggered. is_regen = ", is_regen)
 		ProgressionSolver.analyze(graph, self, params, emit)
 	else:
-		print("[GraphRealizer] Progression pass SKIPPED. regen_layer_progression = ", params.get("regen_layer_progression", true))
+		if not is_headless:
+			print("[GraphRealizer] Progression pass SKIPPED. regen_layer_progression = ", params.get("regen_layer_progression", true))
 		
 	if do_ents:
 		EntityScatterer.scatter(graph, self, params, shopping_lists)
@@ -175,8 +183,8 @@ func realize(graph: Graph, params: Dictionary, shopping_lists: Dictionary, progr
 		TexturalWFCPass.apply(self, params, emit)
 		emit.call("Applying Organic Textural WFC")
 	
-	# --- Run a headless validation pass (full_explore = true, delay_doors = false) ---
-	var headless_validator = GenerationValidator.new(grid, true, false)
+	# --- Run a headless validation pass (full_explore = true, delay_doors = false, ignore_triggers = true) ---
+	var headless_validator = GenerationValidator.new(grid, true, false, Vector2i(-1, -1), true)
 	headless_validator.fast_forward()
 	var val_results = headless_validator.get_final_analytics()
 	

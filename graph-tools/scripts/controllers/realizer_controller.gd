@@ -17,11 +17,14 @@ var _snapshots: Array[Dictionary] = []
 var _active_mapping: Dictionary = {} 
 var _validator_paint_counter: int = 0
 var _active_triggers: Dictionary = {}
+var _batch_runner: RasterExperimentRunner
+var _latest_batch_results: Array[Dictionary] = []
 
 # --- VIEWS ---
 var _generator_tab: GeneratorTabView
 var _timeline_tab: TimelineTabView
 var _report_tab: ReportTabView
+var _batch_tab: BatchTabView
 var _validation_tab: ValidationTabView
 var _triggers_tab: TriggersTabView
 
@@ -102,6 +105,14 @@ func _ready() -> void:
 	_report_tab = ReportTabView.new()
 	_report_tab.export_image_requested.connect(_on_export_image_requested)
 	tabs.add_child(_report_tab)
+	
+	_batch_tab = BatchTabView.new()
+	_batch_tab.run_batch_requested.connect(_on_batch_run_requested)
+	_batch_tab.cancel_batch_requested.connect(_on_batch_cancel_requested)
+	_batch_tab.inspect_seed_requested.connect(_on_batch_inspect_seed)
+	_batch_tab.export_csv_requested.connect(_on_batch_export_csv)
+	tabs.add_child(_batch_tab)
+	
 	
 	_validation_tab = ValidationTabView.new()
 
@@ -749,3 +760,77 @@ func _set_ui_locked(locked: bool) -> void:
 		if graph_editor:
 			graph_editor.process_mode = Node.PROCESS_MODE_INHERIT
 			graph_editor.modulate = Color.WHITE
+
+
+
+# ==============================================================================
+# HEADLESS BATCH RASTERIZATION
+# ==============================================================================
+func _on_batch_run_requested(cfg: Dictionary) -> void:
+	if _execution_manager.is_rasterizing: return
+	if _batch_runner != null and _batch_runner.is_running: return
+	if not graph_editor or not "graph" in graph_editor or graph_editor.graph.nodes.is_empty(): return
+
+	var count: int = cfg.get("count", 100)
+	var prefix: String = cfg.get("prefix", "eval")
+	if prefix == "": prefix = "eval"
+	var randomize_seeds: bool = cfg.get("randomize", true)
+	var enable_wfc: bool = cfg.get("enable_wfc", false)
+
+	var run_configs: Array[Dictionary] = []
+	run_configs.resize(count)
+
+	var rng = RandomNumberGenerator.new()
+	rng.randomize()
+
+	for i in range(count):
+		var seed_str = "%s_%d_%d" % [prefix, i, rng.randi()] if randomize_seeds else "%s_%d" % [prefix, i]
+		run_configs[i] = {
+			"realizer_seed": seed_str,
+			"enable_wfc": enable_wfc
+		}
+
+	var exec_params = _config_manager.get_execution_params()
+	exec_params["regen_triggers"] = _active_triggers.duplicate(true)
+
+	_batch_tab.set_running_state(true)
+	_batch_tab.update_progress(0, count)
+
+	_batch_runner = RasterExperimentRunner.new()
+	_batch_runner.progress_updated.connect(_batch_tab.update_progress)
+	_batch_runner.experiment_finished.connect(_on_batch_finished)
+	var threads: int = cfg.get("threads", -1)
+	_batch_runner.run_batch(graph_editor.graph, exec_params, _config_manager.biome_params, run_configs, [], threads)
+
+func _on_batch_cancel_requested() -> void:
+	if _batch_runner != null and _batch_runner.is_running:
+		_batch_runner.cancel()
+
+func _on_batch_finished(results: Array[Dictionary], summary: Dictionary) -> void:
+	_latest_batch_results = results
+	var was_cancelled = (_batch_runner != null and _batch_runner._cancel_flag)
+	_batch_tab.display_results(results, summary, was_cancelled)
+
+func _on_batch_inspect_seed(seed_str: String, enable_wfc: bool) -> void:
+	if _execution_manager.is_rasterizing: return
+	if not graph_editor or not "graph" in graph_editor: return
+
+	# Run a normal visual rasterization with the exact seed from the batch row
+	var exec_params = _config_manager.get_execution_params()
+	exec_params["realizer_seed"] = seed_str
+	exec_params["enable_wfc"] = enable_wfc
+	exec_params["regen_triggers"] = _active_triggers.duplicate(true)
+	_execution_manager.run_rasterization(graph_editor.graph, exec_params, _config_manager.biome_params)
+
+func _on_batch_export_csv(path: String) -> void:
+	if _latest_batch_results.is_empty(): return
+	if not path.ends_with(".csv"): path += ".csv"
+
+	var csv_data = GraphSerializer.export_experiment_csv(_latest_batch_results)
+	var file = FileAccess.open(path, FileAccess.WRITE)
+	if file:
+		file.store_string(csv_data)
+		file.close()
+		print("Batch Rasterizer: Exported %d rows to %s" % [_latest_batch_results.size(), path.get_file()])
+	else:
+		push_error("Batch Rasterizer: Failed to write CSV to " + path)

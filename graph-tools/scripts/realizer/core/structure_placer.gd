@@ -7,7 +7,7 @@ static func place(graph: Graph, realizer: GraphRealizer, params: Dictionary, sho
 	var master_seed = SeedUtils.hash_seed(str(params.get("realizer_seed", "default")) + "_structure")
 	var rng = RandomNumberGenerator.new()
 	
-	var custom_structures = ConfigManager.load_structures()
+	var custom_structures = params["custom_structures"] if params.has("custom_structures") else ConfigManager.load_structures()
 	if custom_structures.is_empty() or shopping_lists.is_empty(): return
 	
 	var valid_floors = {}
